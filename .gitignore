@@ -1,0 +1,28 @@
+build/
+
+# macOS
+.DS_Store
+
+# Visual Studio
+.vs/
+out/
+
+# JetBrains IDES
+.idea/
+cmake-build-*/
+
+# TA-OPT01
+/build*/
+*.vpk
+*.velf
+*.elf
+*.self
+eboot.bin
+*.log
+*.gdi
+*.cdi
+*.chd
+*.iso
+*.vmu
+dc_boot.bin
+dc_flash.bin

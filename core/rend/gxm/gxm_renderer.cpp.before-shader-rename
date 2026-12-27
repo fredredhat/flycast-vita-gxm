@@ -1,0 +1,208 @@
+#include "gxm_renderer.h"
+#include "hw/pvr/ta.h"
+#include "native/Graphics.h" // GXM41_C2B2_NATIVE_LIFECYCLE
+#include <cstdio>
+#include <cstdlib>
+#include <cstdint>
+
+
+// GXM41_LIVE100_NATIVE_V1: dynamically updated PowerVR triangle batch
+#include <cstring>
+#include <cstddef>
+extern const SceGxmProgram color_v_gxp_start;
+extern const SceGxmProgram color_f_gxp_start;
+namespace {
+struct Live100Gpu {
+    BasicVertex* vertices = nullptr;
+    uint16_t* indices = nullptr;
+    SceUID vertexUid = -1, indexUid = -1;
+    SceGxmVertexProgram* vertexProgram = nullptr;
+    SceGxmFragmentProgram* fragmentProgram = nullptr;
+    const SceGxmProgramParameter* wvp = nullptr;
+    bool ready = false;
+};
+Live100Gpu live100;
+constexpr int kLiveTriangles = 100;
+constexpr int kLiveVertices = kLiveTriangles * 3;
+
+bool live100Init() {
+    Graphics* g = Graphics::getInstance();
+    live100.vertices = static_cast<BasicVertex*>(g->allocGraphicsMem(
+        SCE_KERNEL_MEMBLOCK_TYPE_USER_RW_UNCACHE,
+        sizeof(BasicVertex) * kLiveVertices, 4,
+        SCE_GXM_MEMORY_ATTRIB_READ, &live100.vertexUid));
+    live100.indices = static_cast<uint16_t*>(g->allocGraphicsMem(
+        SCE_KERNEL_MEMBLOCK_TYPE_USER_RW_UNCACHE,
+        sizeof(uint16_t) * kLiveVertices, 2,
+        SCE_GXM_MEMORY_ATTRIB_READ, &live100.indexUid));
+    if (!live100.vertices || !live100.indices) return false;
+    for (unsigned i=0;i<kLiveVertices;++i) live100.indices[i] = static_cast<uint16_t>(i);
+    const auto vertexId = g->patcherRegisterProgram(&color_v_gxp_start);
+    const auto fragmentId = g->patcherRegisterProgram(&color_f_gxp_start);
+    SceGxmVertexAttribute attrs[2] = {};
+    attrs[0].streamIndex=0; attrs[0].offset=0;
+    attrs[0].format=SCE_GXM_ATTRIBUTE_FORMAT_F32; attrs[0].componentCount=3;
+    attrs[1].streamIndex=0; attrs[1].offset=offsetof(BasicVertex,color);
+    attrs[1].format=SCE_GXM_ATTRIBUTE_FORMAT_U8N; attrs[1].componentCount=4;
+    g->patcherSetProgramCreationParams(GXM_BASIC_INDEX_16BIT);
+    live100.vertexProgram = g->patcherCreateVertexProgram(vertexId, attrs, 2, "aPosition", "aColor");
+    live100.fragmentProgram = g->patcherCreateFragmentProgram(fragmentId, vertexId);
+    live100.wvp = sceGxmProgramFindParameterByName(&color_v_gxp_start, "wvp");
+    live100.ready = live100.vertexProgram && live100.fragmentProgram;
+    return live100.ready;
+}
+void live100Term() {
+    Graphics* g=Graphics::getInstance();
+    if (live100.vertexUid >= 0) g->freeGraphicsMem(live100.vertexUid);
+    if (live100.indexUid >= 0) g->freeGraphicsMem(live100.indexUid);
+    live100 = Live100Gpu{};
+}
+void live100Draw(const Gxm41Packet& p) {
+    Graphics* g=Graphics::getInstance();
+    int n = p.count < kLiveTriangles ? p.count : kLiveTriangles;
+    if (n <= 0 || !live100.ready) return;
+    for (int t=0;t<n;++t) for (int v=0;v<3;++v) {
+        const Gxm41Vertex& src = p.triangles[t].v[v];
+        BasicVertex& dst = live100.vertices[t*3+v];
+        dst.x=src.x; dst.y=src.y; dst.z=src.z; dst.color=src.color;
+    }
+    g->patcherSetVertexProgram(live100.vertexProgram);
+    g->patcherSetFragmentProgram(live100.fragmentProgram);
+    if (live100.wvp) {
+        static const float identity[16]={1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+        g->patcherSetVertexProgramConstants(nullptr, live100.wvp, 0, 16, identity);
+    }
+    g->patcherSetVertexStream(0, live100.vertices);
+    g->draw(SCE_GXM_PRIMITIVE_TRIANGLES,SCE_GXM_INDEX_FORMAT_U16,
+            live100.indices,static_cast<unsigned>(n*3));
+}
+}
+
+// GXM41-C1: REAL-TIME Dreamcast geometry is now owned by the selected
+// Flycast renderer. This stage deliberately does NOT initialize sceGxm:
+// the startup code still initializes vitaGL for the menu.
+
+static uint32_t gxm41FrameHash(const Gxm41Packet& packet)
+{
+    uint32_t hash = 2166136261u;
+    const int count = packet.count < 16 ? packet.count : 16;
+    for (int i = 0; i < count; ++i) {
+        const unsigned char* bytes = reinterpret_cast<const unsigned char*>(&packet.triangles[i]);
+        for (unsigned int j = 0; j < sizeof(Gxm41Triangle); ++j)
+            hash = (hash ^ bytes[j]) * 16777619u;
+    }
+    return (hash ^ static_cast<uint32_t>(packet.count)) * 16777619u;
+}
+
+bool GXMRenderer::Init()
+{
+    currentContext = nullptr;
+    packet = nullptr;
+    decodedFrames = changedFrames = 0;
+    haveFrameHash = false;
+#if defined(GXM41_NATIVE_GPU)
+    // Only enable after the vitaGL startup AND ImGui present path are removed.
+    // Do not initialize two independent sceGxm owners on the same Vita display.
+    Graphics::getInstance()->initGraphics();
+    if (!live100Init()) {
+        Graphics::getInstance()->shutdownGraphics();
+        return false;
+    }
+#endif
+    initialized = true;
+    return true;
+}
+
+void GXMRenderer::Resize(int width, int height)
+{
+    (void)width;
+    (void)height;
+}
+
+void GXMRenderer::Term()
+{
+    std::free(packet);
+    packet = nullptr;
+#if defined(GXM41_NATIVE_GPU)
+    if (initialized)
+        live100Term();
+        Graphics::getInstance()->shutdownGraphics();
+#endif
+    currentContext = nullptr;
+    initialized = false;
+}
+
+bool GXMRenderer::Process(TA_context* ctx)
+{
+    if (!initialized || ctx == nullptr)
+        return false;
+
+    currentContext = ctx;
+    if (ctx->rend.isRenderFramebuffer)
+        return true;
+
+    if (!ta_parse(ctx))
+        return false;
+
+    if (ctx->rend.isRTT)
+        return true; // RTT needs a separate native render-target implementation
+
+    if (!packet) {
+        packet = static_cast<Gxm41Packet*>(std::malloc(sizeof(Gxm41Packet)));
+        if (!packet) {
+            std::FILE* f = std::fopen("ux0:/data/gxm41_live.txt", "w");
+            if (f) { std::fputs("ERROR: Gxm41Packet allocation failed\n", f); std::fclose(f); }
+            return false;
+        }
+    }
+
+    gxm41Prepare(ctx->rend, *packet);  // actual newly parsed PVR scene, every frame
+    ++decodedFrames;
+    const uint32_t hash = gxm41FrameHash(*packet);
+    if (haveFrameHash && hash != lastFrameHash)
+        ++changedFrames;
+    haveFrameHash = true;
+    lastFrameHash = hash;
+
+    if (decodedFrames == 1 || decodedFrames % 120 == 0) {
+        std::FILE* f = std::fopen("ux0:/data/gxm41_live.txt", decodedFrames == 1 ? "w" : "a");
+        if (f) {
+            std::fprintf(f, "frame=%llu triangles=%d changed=%llu accepted=%d rejected=%d offscreen=%d hash=%08X\n",
+                decodedFrames, packet->count, changedFrames, packet->acceptedPolys,
+                packet->rejected, packet->offscreen, hash);
+            std::fclose(f);
+        }
+    }
+    return true;
+}
+
+bool GXMRenderer::Render()
+{
+#if defined(GXM41_NATIVE_GPU)
+    if (!initialized || !currentContext || !packet || !live100.ready) return false;
+    if (currentContext->rend.isRTT || currentContext->rend.isRenderFramebuffer) return false;
+    Graphics* g = Graphics::getInstance();
+    g->clearScreen(COLOR_BLACK);
+    g->startScene();
+    live100Draw(*packet);     // LIVE geometry from this Dreamcast frame
+    g->endScene();           // GXM39 Graphics already queues display here
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool GXMRenderer::Present()
+{
+#if defined(GXM41_NATIVE_GPU)
+    // endScene() has already performed the display queue swap.
+    return initialized;
+#else
+    return false;
+#endif
+}
+
+Renderer* rend_GXM()
+{
+    return new GXMRenderer();
+}
