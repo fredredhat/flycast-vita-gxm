@@ -26,3 +26,5 @@ eboot.bin
 *.vmu
 dc_boot.bin
 dc_flash.bin
+
+*.[vV][pP][kK]

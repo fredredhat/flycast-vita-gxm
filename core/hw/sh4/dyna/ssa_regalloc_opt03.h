@@ -40,6 +40,7 @@ public:
 		this->block = block;
 		SSAOptimizer optim(block);
 		optim.AddVersionPass();
+		reg01Ready = false;
 
 		verify(host_gregs.empty());
 		while (*regs_avail != (nreg_t)-1)
@@ -147,6 +148,67 @@ public:
                 }
             }
 #endif
+            // SH4-REG04: coalesce scalar VFP moves. A dirty source needs a
+            // proven overwrite, since memory may still hold an older value.
+            // Keep both mappings until OpEnd, as for destination spills.
+            if (op->op == shop_mov32 && op->rd.is_r32f() && op->rs1.is_r32f()
+                && !op->delay_slot && !fast_forwarding && !mmu_enabled()
+                && op->rd2.is_null() && op->rs2.is_null() && op->rs3.is_null()
+                && IsFloat(op->rd._reg) && IsFloat(op->rs1._reg)
+                && (op->rd._reg < reg_xf_0) == (op->rs1._reg < reg_xf_0)
+                && pending_flushes.empty() && op->rd._reg != op->rs1._reg)
+            {
+                const auto src02 = reg_alloced.find(op->rs1._reg);
+                if (src02 != reg_alloced.end()
+                    && !src02->second.write_back && src02->second.version == op->rs1.version[0])
+                {
+                    // A partial lookahead cannot prove last use. Bail out if
+                    // the end of the block or a scalar redefinition isn't seen.
+                    const bool dirty04 = src02->second.dirty;
+                    size_t j = size_t(opnum) + 1;
+                    bool safe02 = false;
+                    for (; j < block->oplist.size() && j <= size_t(opnum) + 32; ++j)
+                    {
+                        auto* n = &block->oplist[j];
+                        // Never extend the new case across a memory access
+                        // or delay slot. Leave REG03's clean path unchanged.
+                        if (dirty04 && (n->delay_slot || n->op == shop_readm ||
+                            n->op == shop_writem || n->op == shop_pref))
+                            break;
+                        if (n->op == shop_ifb || n->op == shop_sync_fpscr ||
+                            n->op == shop_frswap || n->op == shop_sync_sr ||
+                            UsesReg(n, src02->first, src02->second.version, false) ||
+                            UsesReg(n, src02->first, src02->second.version, true) ||
+                            DefsReg(n, src02->first, true))
+                            break;
+                        if (DefsReg(n, src02->first, false))
+                        {
+                            // Read checks above must precede this test for
+                            // read-modify-write and overlapping operands.
+                            safe02 = !dirty04 || (n->rd.is_r32f() &&
+                                n->rd._reg == src02->first && n->rd2.is_null() &&
+                                u32(n->rd.version[0]) == u32(src02->second.version) + 1u);
+                            break;
+                        }
+                    }
+                    if (safe02 || (!dirty04 && j == block->oplist.size()))
+                    {
+                        // SH4-REG03: the scalar write fully replaces the old
+                        // destination. Only release its lane if no store is due.
+                        const auto dest03 = reg_alloced.find(op->rd._reg);
+                        const bool mapped03 = dest03 != reg_alloced.end();
+                        if (!mapped03 || (!dest03->second.write_back
+                            && dest03->second.host_reg != src02->second.host_reg
+                            && u32(dest03->second.version) + 1u == u32(op->rd.version[0])))
+                        {
+                            if (mapped03)
+                                FlushReg(op->rd._reg, true);
+                            pending_flushes.push_back(src02->first);
+                            host_fregs.push_back((nregf_t)src02->second.host_reg);
+                        }
+                    }
+                }
+            }
             AllocDestReg(op->rd);
 			AllocDestReg(op->rd2);
 		}
@@ -393,6 +455,7 @@ public:
 		FlushAllRegs(true);
 		verify(reg_alloced.empty());
 		verify(pending_flushes.empty());
+		reg01Ready = false;
 		block = NULL;
 		host_fregs.clear();
 		host_gregs.clear();
@@ -608,6 +671,67 @@ private:
 		}
 	}
 
+    // SH4-REG01: transient bitmap in the allocator, not in cached guest blocks.
+    // Only the spill search uses this. Writeback, copy and vector rules still
+    // use their own scans. No heap allocation and no persistent per-block data.
+    static_assert(int(reg_r15) - int(reg_r0) == 15, "non-contiguous SH4 GPRs");
+    u32 reg01Reads[16][16];
+    bool reg01Ready = false;
+
+    void MarkRead01(const shil_param& p, u32 pos)
+    {
+        if (!p.is_reg() || p.count() != 1)
+            return;
+        const u32 slot = u32(p._reg) - u32(reg_r0);
+        if (slot < 16)
+            reg01Reads[slot][pos >> 5] |= u32(1) << (pos & 31);
+    }
+
+    int NextScalarUse01(Sh4RegType name, u16 version, u32 first)
+    {
+        const u32 count = u32(block->oplist.size());
+        if (first >= count)
+            return -1;
+        const u32 slot = u32(name) - u32(reg_r0);
+        if (slot >= 16 || count > 512 || fast_forwarding ||
+            (!reg01Ready && count - first < 16))
+        {
+            // Original path, including special registers and the FPU.
+            for (u32 i = first; i < count; ++i)
+                if (UsesReg(&block->oplist[i], name, version, false))
+                    return int(i);
+            return -1;
+        }
+        if (!reg01Ready)
+        {
+            memset(reg01Reads, 0, sizeof(reg01Reads));
+            for (u32 i = 0; i < count; ++i)
+            {
+                const auto& op = block->oplist[i];
+                MarkRead01(op.rs1, i);
+                MarkRead01(op.rs2, i);
+                MarkRead01(op.rs3, i);
+            }
+            reg01Ready = true;
+        }
+        // Read-only index. Lookup is independent of query order. Check the
+        // exact SSA version even when the same register is redefined later.
+        u32 mask = ~u32(0) << (first & 31);
+        for (u32 word = first >> 5; word <= ((count - 1) >> 5); ++word)
+        {
+            u32 hits = reg01Reads[slot][word] & mask;
+            while (hits)
+            {
+                const u32 i = word * 32 + u32(__builtin_ctz(hits));
+                if (UsesReg(&block->oplist[i], name, version, false))
+                    return int(i);
+                hits &= hits - 1;
+            }
+            mask = ~u32(0);
+        }
+        return -1;
+    }
+
 	void SpillReg(bool freg, bool source)
 	{
 		Sh4RegType spilled_reg = Sh4RegType::NoReg;
@@ -636,18 +760,9 @@ private:
 			if (DefsReg(op, reg.first, false))
 				continue;
 
-			// Find the first use, but ignore vec ops
-			int first_use = -1;
-			for (u32 i = opnum + (source ? 0 : 1); i < (u32)block->oplist.size(); i++)
-			{
-				op = &block->oplist[i];
-				// Vector ops don't use reg alloc
-				if (UsesReg(op, reg.first, reg.second.version, false))
-				{
-					first_use = i;
-					break;
-				}
-			}
+			// Include the current op for a source, skip it for a destination.
+			const int first_use = NextScalarUse01(reg.first, reg.second.version,
+			                                      u32(opnum) + (source ? 0u : 1u));
 			if (first_use == -1)
 			{
 				latest_use = -1;

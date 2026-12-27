@@ -45,8 +45,8 @@ public:
 		// This should only be done for ram/vram/aram access
 		// Disabled for now and probably not worth the trouble
 		//WriteAfterWritePass();
-		DeadCodeRemovalPass();
 		SimplifyExpressionPass();
+		DeadCodeRemovalPass();
 		CombineShiftsPass();
 		DeadRegisterPass();
 		IdentityMovePass();
@@ -301,7 +301,7 @@ private:
 				}
 				else if ((r2 & 0x1F) == 0)
 				{
-					if (op.op == shop_shl)
+					if (op.op == shop_shld)
 						// rd = 0
 						ReplaceByMov32(op, 0);
 					else
@@ -481,9 +481,9 @@ private:
 						ReplaceByMov32(op);
 					}
 				}
-				// a * 1 == a
+				// Only the 32-bit multiply preserves all input bits when multiplying by 1.
 				else if (op.rs2.imm_value() == 1
-						&& (op.op == shop_mul_i32 || op.op == shop_mul_s16 || op.op == shop_mul_u16))
+						&& op.op == shop_mul_i32)
 				{
 					//printf("%08x IDEN %s\n", block->vaddr + op.guest_offs, op.dissasm().c_str());
 					ReplaceByMov32(op);
