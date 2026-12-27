@@ -97,9 +97,9 @@ if(VITA)
 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wl,-q,--wrap,memcpy,--wrap,memset -O3 -DNDEBUG -fno-optimize-sibling-calls -fsigned-char -fno-short-enums -marm")
 	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wl,-q -O3 -DNDEBUG -fno-optimize-sibling-calls -fsigned-char -fno-short-enums -marm")
 
-	set(VITA_APP_NAME "Flycast SH4-REG04")
-	set(VITA_TITLEID  "FGXS00204")
-	set(VITA_VPKNAME  "GXM41SH4REG04")
+	set(VITA_APP_NAME "Flycast SH4-MEM01")
+	set(VITA_TITLEID  "FGXS00401")
+	set(VITA_VPKNAME  "GXM41SH4MEM01")
 	set(VITA_VERSION  "01.00")
 	set(VITA_MKSFOEX_FLAGS "-d ATTRIBUTE2=12")
 

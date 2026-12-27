@@ -97,7 +97,7 @@ static void paint(Canvas cv,const List& items,int sel,const Str& path,const Str&
     for(int i=0;i<3;i++)for(int j=0;j<9;j++)
         cv.box(37+i*4-j/2,20+i*12+j,40-10*i,1,orange);
     cv.text(88,14,300,"Flycast",2,navy);
-    cv.text(818,26,935,"VITA  /  REG04",0,muted);
+    cv.text(818,26,935,"VITA  /  MEM01",0,muted);
     cv.text(32,85,460,"Bibliothèque",2,navy);
     char counter[48];
     std::snprintf(counter,sizeof counter,"%d   /   %d",items.empty()?0:sel+1,(int)items.size());

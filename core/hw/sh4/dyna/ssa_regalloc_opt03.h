@@ -97,6 +97,44 @@ public:
 		}
 		if (op->op != shop_ifb)
 		{
+            // SH4-MEM01: under GPR pressure, reuse an overwritten host
+            // destination for one last-use input. The ARM operations below
+            // allow Rd == Rn or Rd == Rm. No guest memory op is removed.
+            if (host_gregs.empty() && op->rd.is_r32i() && !op->delay_slot &&
+                op->rd2.is_null() && op->rs3.is_null() && pending_flushes.empty() &&
+                !fast_forwarding && !mmu_enabled())
+            {
+                const auto gpr = [](const shil_param& p) {
+                    return p.is_r32i() && p._reg >= reg_r0 && p._reg <= reg_r15;
+                };
+                const bool binary = op->op == shop_add || op->op == shop_sub ||
+                    op->op == shop_and || op->op == shop_or || op->op == shop_xor;
+                if (gpr(op->rd) && gpr(op->rs1) && op->rd._reg != op->rs1._reg &&
+                    ((op->op == shop_mov32 && op->rs2.is_null()) ||
+                     (binary && (op->rs2.is_imm() ||
+                        (gpr(op->rs2) && op->rs2._reg != op->rd._reg)))))
+                {
+                    const auto dst = reg_alloced.find(op->rd._reg);
+                    if (dst != reg_alloced.end() && !dst->second.write_back &&
+                        u32(dst->second.version) + 1u == u32(op->rd.version[0]))
+                    {
+                        auto borrow = [&](const shil_param& p) {
+                            if (reg_alloced.count(p._reg) ||
+                                NextScalarUse01(p._reg, p.version[0], u32(opnum)+1u) != -1)
+                                return false;
+                            const u32 host = dst->second.host_reg;
+                            // The missing source is loaded from its original
+                            // context slot. Keep both names until OpEnd.
+                            reg_alloced[p._reg] = {host,p.version[0],false,false};
+                            pending_flushes.push_back(p._reg);
+                            Preload(p._reg, (nreg_t)host);
+                            return true;
+                        };
+                        if (!borrow(op->rs1) && gpr(op->rs2) && op->rs2._reg != op->rs1._reg)
+                            borrow(op->rs2);
+                    }
+                }
+            }
 			AllocSourceReg(op->rs1);
 			AllocSourceReg(op->rs2);
 			AllocSourceReg(op->rs3);

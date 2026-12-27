@@ -1,5 +1,11 @@
 # Changelog / Historique
 
+## SH4-MEM01 · experimental
+
+**EN** Reuse an overwritten ARM destination for a missing last-use integer source. Includes all REG04 changes. Local title ID `FGXS00401`.
+
+**FR** Réutilisation de la destination ARM pour charger un entier manquant à sa dernière lecture. Reprend toutes les modifications de REG04. Identifiant local `FGXS00401`.
+
 ## SH4-REG04 · main
 
 | Stage / Étape | English | Français |

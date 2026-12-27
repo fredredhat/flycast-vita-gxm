@@ -1,12 +1,12 @@
-# Flycast Vita GXM · SH4-REG04
+# Flycast Vita GXM · SH4-MEM01
 
 [Read in English](README.md) · [Crédits](CREDITS.md) · [SH4](docs/SH4.md#français) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
 **Version expérimentale pour PlayStation Vita, distribuée sous forme de code source.** Ce portage utilise l’API graphique native GXM pour afficher les jeux Dreamcast. Ce dépôt ne distribue aucun VPK précompilé, BIOS ou jeu.
 
-**Branche `main` · SH4-REG04 · `FGXS00204`**
+**Branche `experimental` · SH4-MEM01 · `FGXS00401`**
 
-REG04 intègre les corrections arithmétiques et les optimisations SSA depuis TA-OPT01. Le recompilateur ARM32 peut réutiliser un registre flottant lors de sa dernière lecture avant réécriture.
+MEM01 reprend REG04 et cherche à limiter les rechargements de registres entiers quand les cinq registres ARM disponibles sont occupés. Le traitement des accès mémoire du jeu reste inchangé.
 
 La branche [main](https://github.com/fredredhat/flycast-vita-gxm/tree/main) contient REG04. La branche [experimental](https://github.com/fredredhat/flycast-vita-gxm/tree/experimental) contient MEM01. Les deux conservent le rendu GXM, le format 4:3, le son stéréo et le compteur FPS. Les sondes DIAG04 sont absentes. Les performances sur Vita restent à mesurer.
 
@@ -22,7 +22,7 @@ export PATH="$VITASDK/bin:$PATH"
 bash build-vita.sh
 ```
 
-Le script reprend les options ON/OFF de la compilation de TA-OPT01. Certaines bibliothèques externes et certains chemins peuvent nécessiter une configuration locale. La compilation depuis un dépôt vierge reste à valider. La cible locale est `build-vita-sh4-reg04/GXM41SH4REG04.vpk`.
+Le script reprend les options ON/OFF de la compilation de TA-OPT01. Certaines bibliothèques externes et certains chemins peuvent nécessiter une configuration locale. La compilation depuis un dépôt vierge reste à valider. La cible locale est `build-vita-sh4-mem01/GXM41SH4MEM01.vpk`.
 
 ## Tests graphiques
 
