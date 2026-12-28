@@ -1,14 +1,21 @@
-# Flycast Vita GXM · SH4-REG04
+# Flycast Vita GXM — Émulateur Dreamcast pour PS Vita
 
-[Read in English](README.md) · [Crédits](CREDITS.md) · [SH4](docs/SH4.md#français) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+[English](README.md) · **Français** · [Recompilateur SH-4](docs/SH4.md#français) · [Historique](CHANGELOG.md) · [Feuille de route](ROADMAP.md)
 
-**Version expérimentale pour PlayStation Vita, distribuée sous forme de code source.** Ce portage utilise l’API graphique native GXM pour afficher les jeux Dreamcast. Ce dépôt ne distribue aucun VPK précompilé, BIOS ou jeu.
+**Flycast Vita GXM** est un portage expérimental de l’émulateur Sega Dreamcast [Flycast](https://github.com/flyinghead/flycast) sur PlayStation Vita. Il utilise l’API graphique native **GXM** de la PS Vita et recompile les instructions du processeur Dreamcast **SH-4** en code **ARMv7**.
 
-**Branche `main` · SH4-REG04 · `FGXS00204`**
+Le dépôt contient le **code source uniquement**. Aucun VPK précompilé, BIOS ou jeu n’est fourni.
 
-REG04 intègre les corrections arithmétiques et les optimisations SSA depuis TA-OPT01. Le recompilateur ARM32 peut réutiliser un registre flottant lors de sa dernière lecture avant réécriture.
+## Quelle branche choisir ?
 
-La branche [main](https://github.com/fredredhat/flycast-vita-gxm/tree/main) contient REG04. La branche [experimental](https://github.com/fredredhat/flycast-vita-gxm/tree/experimental) contient MEM01. Les deux conservent le rendu GXM, le format 4:3, le son stéréo et le compteur FPS. Les sondes DIAG04 sont absentes. Les performances sur Vita restent à mesurer.
+| Branche | Version | Usage |
+| --- | --- | --- |
+| [main](https://github.com/fredredhat/flycast-vita-gxm/tree/main) | SH4-REG04 | Point de départ pour compiler et tester le rendu sur Vita |
+| [experimental](https://github.com/fredredhat/flycast-vita-gxm/tree/experimental) | SH4-MEM01 | Essais sur les accès mémoire du recompilateur SH-4 |
+
+Les deux branches proposent le rendu GXM au format 4:3, le son stéréo et un compteur d’images par seconde (FPS). Les sondes DIAG04 sont absentes. Les performances de ces versions sur Vita restent à mesurer.
+
+Depuis TA-OPT01, REG04 intègre des corrections arithmétiques et des optimisations SSA. Le recompilateur ARM32 peut réutiliser un registre flottant dès sa dernière lecture. L’identifiant Vita de REG04 est `FGXS00204`.
 
 Portage GXM par **MR-XYZ**, avec l’aide de ChatGPT d’OpenAI. Voir les [crédits](CREDITS.md) et la [licence](LICENSE).
 
