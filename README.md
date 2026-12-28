@@ -1,14 +1,21 @@
-# Flycast Vita GXM · SH4-REG04
+# Flycast Vita GXM — Dreamcast emulator for PS Vita
 
-[Lire en français](README.fr.md) · [Credits](CREDITS.md) · [SH4](docs/SH4.md#english) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+**English** · [Français — Émulateur Dreamcast pour PS Vita](README.fr.md) · [SH-4 recompiler](docs/SH4.md#english) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
-**Experimental source snapshot for PlayStation Vita.** This port uses the native GXM graphics API to render Dreamcast games. No prebuilt VPK, BIOS or game is distributed here.
+**Flycast Vita GXM** is an experimental PlayStation Vita port of [Flycast](https://github.com/flyinghead/flycast), a Sega Dreamcast emulator. It renders graphics through the PS Vita’s native **GXM** API. Its dynamic recompiler (dynarec) translates Dreamcast **SH-4** instructions into **ARMv7** code.
 
-**Branch `main` · SH4-REG04 · `FGXS00204`**
+**Source code only.** This repository does not distribute prebuilt VPKs, BIOS files or games.
 
-REG04 includes arithmetic fixes and SSA optimizations since TA-OPT01. The ARM32 recompiler can reuse a floating-point register at its last read before a new write.
+## Which branch should I use?
 
-[main](https://github.com/fredredhat/flycast-vita-gxm/tree/main) holds REG04. [experimental](https://github.com/fredredhat/flycast-vita-gxm/tree/experimental) holds MEM01. Both keep native GXM rendering, 4:3 output, stereo audio and the FPS counter. DIAG04 probes are excluded. Vita performance remains to be measured.
+| Branch | Version | Use it for |
+| --- | --- | --- |
+| [main](https://github.com/fredredhat/flycast-vita-gxm/tree/main) | SH4-REG04 | Building the port and testing graphics on PS Vita |
+| [experimental](https://github.com/fredredhat/flycast-vita-gxm/tree/experimental) | SH4-MEM01 | Testing memory access changes in the SH-4 recompiler |
+
+Both branches support native GXM rendering, 4:3 output, stereo audio and an FPS counter. Both exclude DIAG04 probes. Vita performance for these snapshots remains to be measured.
+
+Since TA-OPT01, REG04 has added arithmetic fixes and SSA optimizations. The ARM32 recompiler can reuse a floating-point register after its last read. The Vita title ID for REG04 is `FGXS00204`.
 
 GXM port by **MR-XYZ** with assistance from OpenAI’s ChatGPT. See [credits](CREDITS.md) and [license](LICENSE).
 
